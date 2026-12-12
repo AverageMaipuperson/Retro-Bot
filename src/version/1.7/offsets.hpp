@@ -21,6 +21,10 @@
 #define PlayerObject__m_onGround          0x30d  // PlayerObject::getOnGround
 #define PlayerObject__m_groundParticleOff 0x314  // PlayerObject::deactivateParticle
 #define PlayerObject__m_unk               0x318  // PlayerObject::playerDestroyed
+#define PlayerObject__m_locked            0x3a6  // PlayerObject::lockPlayer
+#define PlayerObject__m_jumping           0x30e  // PlayerObject::pushButton
+#define PlayerObject__m_jumping2          0x312  // PlayerObject::pushButton
+#define PlayerObject__m_flipped           0x30e // PlayerObject::flipGravity
 
 ///////////////////////////////////////////////////////
 /*                  CCTextInputNode                  */

@@ -1,7 +1,6 @@
 #include "features/button.cpp"
 #include "features/bot.cpp"
 #include "features/levelcomplete.cpp"
-#include "features/savefile.cpp"
 #include "features/inputs.cpp"
 #include <jni.h>
 #include "init.hpp"
@@ -13,7 +12,6 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     bot_hook();
     levelcomplete_hook();
     inputs_hook();
-    // savefile_hook();
 
     mod::init();
     mod::load();

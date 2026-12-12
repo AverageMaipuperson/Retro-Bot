@@ -13,4 +13,5 @@ public:
 
     void reportAchievementWithID(const char* ach, int percent, bool);
     PlayLayer* getPlayLayer() const;
+    void encodeDataTo(DS_Dictionary*);
 };

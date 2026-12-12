@@ -22,4 +22,5 @@ public:
     void tintLine(cocos2d::_ccColor3B, float);
     void tintObjects(cocos2d::_ccColor3B, float);
     void tintColorObjects(cocos2d::_ccColor3B, float);
+    CCPoint getCameraPos() const;
 };

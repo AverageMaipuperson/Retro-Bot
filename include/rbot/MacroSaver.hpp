@@ -20,7 +20,7 @@ public:
     virtual void keyBackClicked() override;
     void toggle(CCObject*);
     void saveFile();
-    std::string framesToJson();
+    std::string save();
     virtual ~MacroSaver() {}
     virtual bool onTextFieldInsertText(cocos2d::CCTextFieldTTF* sender, const char* text, int nLen) override { return true; }
     virtual bool onTextFieldDetachWithIME(cocos2d::CCTextFieldTTF* sender) override { return true; }

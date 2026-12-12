@@ -37,34 +37,19 @@ MacroSaver* MacroSaver::create(RBotLayer* parent)
     return nullptr;
 }
 
-using rapidjson::Value;
-std::string MacroSaver::framesToJson()
+std::string MacroSaver::save()
 {
-    rapidjson::Document document;
-    document.SetObject();
-    auto& allocator = document.GetAllocator();
-    for(const Frame& frame : rbot::getFrameData())
+    auto& frames = rbot::getFrameData();
+    std::string str;
+
+    for (auto i = 0; i < frames.size(); i++)
     {
-        std::string str = fmt::format("{}", frame.frame);
-        rapidjson::Value key;
-        key.SetString(str.c_str(), str.length(), allocator);
-        rapidjson::Value obj(rapidjson::kObjectType);
-
-        obj.AddMember("x", frame.position.x, allocator);
-        obj.AddMember("y", frame.position.y, allocator);
-        obj.AddMember("rot", frame.rotation, allocator);
-        obj.AddMember("flip", frame.flipY, allocator);
-        obj.AddMember("click", frame.click, allocator);
-
-        document.AddMember(key, obj, allocator);
+        auto& frame = frames[i];
+        str += fmt::format("{},{},{}", frame.frame, frame.clicks, frame.releases);
+        if (i < frames.size() - 1) str += ";";
     }
 
-    rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-    writer.SetMaxDecimalPlaces(32);
-    document.Accept(writer);
-    
-    return buffer.GetString();
+    return str;
 }
 
 void MacroSaver::saveFile()
@@ -95,7 +80,7 @@ void MacroSaver::saveFile()
         FLAlertLayer::create(
             nullptr,
             "Error",
-            "Failed to save the macro file.",
+            "Failed to write into the macro file. <cg>Try checking your app's permissions.</c>",
             "OK",
             nullptr,
             300.f
@@ -103,7 +88,7 @@ void MacroSaver::saveFile()
         return;
     }
 
-    auto str = framesToJson();
+    auto str = save();
     outputFile.write(str.c_str(), str.size());
     
     outputFile.close();

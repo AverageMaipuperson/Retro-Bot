@@ -29,6 +29,32 @@ MacroLoader* MacroLoader::create(RBotLayer* parent) {
     return nullptr;
 }
 
+std::vector<Frame> MacroLoader::read(char const* content)
+{
+    if (content == nullptr || content[0] == '\0')
+        return {};
+
+    if (content[0] == '{')
+        return readJson(content);
+    
+    auto strs = explode(content, ';');
+    std::vector<Frame> frames;
+    frames.reserve(strs.size());
+
+    for (auto str : strs)
+    {
+        auto vals = explode(str, ',');
+
+        frames.push_back({
+            std::strtod(vals[0].c_str(), nullptr),
+            atoi(vals[1].c_str()),
+            atoi(vals[2].c_str())
+        });
+    }
+
+    return frames;
+}
+
 std::vector<Frame> MacroLoader::readJson(char const* jsonContent)
 {
     std::vector<Frame> frames;
@@ -45,8 +71,8 @@ std::vector<Frame> MacroLoader::readJson(char const* jsonContent)
         char* ptr;
         
         frame.frame = std::strtod(it->name.GetString(), &ptr);
-        frame.click = static_cast<bool>(obj["click"].GetBool());
-        frame.release = static_cast<bool>(obj["release"].GetBool());
+        frame.clicks = static_cast<int>(obj["click"].GetBool());
+        frame.releases = static_cast<int>(obj["release"].GetBool());
 
         frames.push_back(frame);
     }
@@ -60,18 +86,18 @@ void MacroLoader::loadFile(char const* macroName) {
         FLAlertLayer::create(
             nullptr, 
             "Error", 
-            "Could not load the macro file.", 
+            "Could not read the macro file. <cg>Try checking your app's permissions.</c>", 
             "OK", 
             nullptr, 
             300.f
         )->show();
         return;
     }
-    std::string json((std::istreambuf_iterator<char>(inputFile)), std::istreambuf_iterator<char>());
+    std::string data((std::istreambuf_iterator<char>(inputFile)), std::istreambuf_iterator<char>());
     inputFile.close();
 
     auto& actions = rbot::getFrameData();
-    actions = readJson(json.c_str());
+    actions = read(data.c_str());
 
     if(actions.empty()) {
         FLAlertLayer::create(

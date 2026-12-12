@@ -27,5 +27,6 @@ public:
     void FLAlert_Clicked(FLAlertLayer*, bool);
     void changePage(int);
     std::vector<Frame> readJson(char const*);
+    std::vector<Frame> read(char const*);
     std::vector<File> getMacros();
 };

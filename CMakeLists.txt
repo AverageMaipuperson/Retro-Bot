@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.10)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 project(rbot)
@@ -20,7 +20,6 @@ else()
     set(ANDROID_ABI armeabi-v7a)
 endif()
 
-# add_compile_options(-include "src/ndk.hpp")
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.cc vendor/KittyMemory/*.cpp)
 list(FILTER SOURCES EXCLUDE REGEX "src/features/")
 add_library(rbot SHARED ${SOURCES})

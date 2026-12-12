@@ -21,23 +21,37 @@ void createPlaybackLabel()
     m.playbackLabel->retain();
 }
 
+void updateUI()
+{
+    auto& m = rbot::getModules();
+
+    if (mod::module_by_id<bool>(id::playback_label) && m.mode == kModePlaying)
+    {
+        m.playbackLabel->setVisible(true);
+    }
+    else
+    {
+        m.playbackLabel->setVisible(false);
+    }
+
+    if (mod::module_by_id<bool>(id::frame_stepper) && m.mode == kModeRecording)
+    {
+        m.stepperMenu->setEnabled(true);
+        m.stepperMenu->setVisible(true);
+    }
+    else
+    {
+        m.stepperMenu->setEnabled(false);
+        m.stepperMenu->setVisible(false);
+        m.stepperOn = false;
+    }
+}
+
 void (*PlayLayer_update)(PlayLayer*, float);
 void PlayLayer_update_H(PlayLayer* self, float dt)
 {
     auto& modules = rbot::getModules();
     modules.paused = false;
-
-    if (mod::module_by_id<bool>(id::frame_stepper))
-    {
-        modules.stepperMenu->setEnabled(true);
-        modules.stepperMenu->setVisible(true);
-    }
-    else
-    {
-        modules.stepperMenu->setEnabled(false);
-        modules.stepperMenu->setVisible(false);
-        modules.stepperOn = false;
-    }
 
     auto step = 1.f / 240.f;
     if (modules.stepperOn)
@@ -70,27 +84,29 @@ void PlayLayer_update_H(PlayLayer* self, float dt)
         while (modules.frame < static_cast<int>(data.size()) && data[modules.frame].frame <= oldTime + eps)
         {
             auto frame = data[modules.frame];
+            auto sound = GameSoundManager::sharedManager();
 
-            if (frame.click)
-                getPlayer(self)->pushButton(Button1);
-            if (frame.release)
-                getPlayer(self)->releaseButton(Button1);
-
-            if (mod::module_by_id<bool>(id::click_sounds))
+            for (auto i = 0; i < frame.clicks; i++)
             {
-                auto sound = GameSoundManager::sharedManager();
-                if (frame.click)
+                getPlayer(self)->pushButton(Button1);
+                if (mod::module_by_id<bool>(id::click_sounds))
                     sound->playEffect(modules.soundPath.c_str(), 1, 0, 1);
-                else if (frame.release)
-                    sound->playEffect(modules.releasePath.c_str(), 1, 0, 1);
             }
 
+            for (auto i = 0; i < frame.releases; i++)
+            {
+                getPlayer(self)->releaseButton(Button1);
+                if (mod::module_by_id<bool>(id::click_sounds))
+                    sound->playEffect(modules.releasePath.c_str(), 1, 0, 1);
+            }
+            
             modules.frame++;
         }
 
         if (modules.frame >= static_cast<int>(data.size()))
         {
             rbot::stopMacro();
+            updateUI();
             PlayLayer_update(self, dt);
             return;
         }
@@ -100,43 +116,51 @@ void PlayLayer_update_H(PlayLayer* self, float dt)
 
     if (modules.mode == Modes::kModeRecording)
     {
-        if (modules.completed) rbot::stopMacro();
-
-        auto pos = MEMBER_BY_OFFSET(CCPoint, self, PlayLayer__m_realPosition);
+        if (modules.completed)
+        {
+            rbot::stopMacro();
+            updateUI();
+        }
 
         modules.time += dt;
         rbot::getFrameData().push_back({
             modules.time,
-            getPlayer(self)->getScaleY(),
-            pos,
-            getPlayer(self)->getRotation(),
-            false,
-            false,
-            MEMBER_BY_OFFSET(bool, getPlayer(self), PlayerObject__m_onGround)
+            0,
+            0
         });
 
         modules.frame++;
         modules.usedFrame = &rbot::getFrameData().back();
     }
 
-    if (mod::module_by_id<bool>(id::playback_label) && modules.mode == kModePlaying)
-    {
-        modules.playbackLabel->setVisible(true);
-    }
-    else
-    {
-        modules.playbackLabel->setVisible(false);
-    }
+    // it lags a lot!!!
+    if (mod::module_by_id<bool>(id::layout_mode))
+        self->toggleLayoutMode(LAYOUT_CHECK);
 
-    self->toggleLayoutMode(LAYOUT_CHECK);
-    if (LAYOUT_CHECK != modules.lastLayoutState)
-        modules.lastLayoutState = LAYOUT_CHECK;
+    if (mod::module_by_id<bool>(id::hitbox_trail))
+    {
+        PlayerHitbox hitbox{getPlayer(self)->getObjectRect(), getPlayer(self)->getObjectRect(0.3f, 0.3f)};
+        auto& hitboxes = rbot::getModules().playerHitboxes;
+        hitboxes.push_back(hitbox);
+
+        auto gameLayer = MEMBER_BY_OFFSET(CCLayer*, self, PlayLayer__m_gameLayer);
+        auto screenLeft = gameLayer->convertToNodeSpace(self->getCameraPos()).x;
+
+        hitboxes.erase(
+            std::remove_if(hitboxes.begin(), hitboxes.end(), [screenLeft](const PlayerHitbox& hitbox) {
+                auto right = hitbox.blockRect.origin.x + hitbox.blockRect.size.width;
+                return right < screenLeft;
+            }),
+            hitboxes.end()
+        );
+    }
 }
 
 void (*PlayLayer_resetLevel)(PlayLayer*);
 void PlayLayer_resetLevel_H(PlayLayer* self)
 {
     auto& m = rbot::getModules();
+    auto& checkpoints = rbot::getCheckpointData();
 
     self->stopAllActions();
     if (!m.gameStarted)
@@ -155,12 +179,12 @@ void PlayLayer_resetLevel_H(PlayLayer* self)
     if (m.mode == kModeRecording && !isPractice(self)) 
     {
         rbot::getFrameData().clear();
-        rbot::getCheckpointData().clear();
+        checkpoints.clear();
     }
     
-    if (m.mode == kModeRecording && isPractice(self) && !rbot::getCheckpointData().empty())
+    if (m.mode == kModeRecording && isPractice(self) && !checkpoints.empty())
     {
-        auto frame = m.time;
+        auto frame = checkpoints.back().frame;
         auto& frames = rbot::getFrameData();
 
         frames.erase(
@@ -171,6 +195,19 @@ void PlayLayer_resetLevel_H(PlayLayer* self)
             ), 
         frames.end()
         );
+        
+        auto release = false;
+        for (auto it = frames.rbegin(); it != frames.rend(); ++it)
+        {
+            if (it->clicks == 0 && it->releases == 0)
+                continue;
+
+            release = it->clicks == 1 && it->releases == 0;
+            break;
+        }
+
+        if (release)
+            frames.push_back({frame, 0, 1});
     }
 
     if (m.mode == kModeRecording && isPractice(self) && rbot::getCheckpointData().empty())
@@ -178,6 +215,7 @@ void PlayLayer_resetLevel_H(PlayLayer* self)
         rbot::getFrameData().clear();
     }
     self->toggleLayoutMode(LAYOUT_CHECK);
+    updateUI();
 }
 
 void (*PlayerObject_updateJump)(PlayerObject*, float);
@@ -186,16 +224,6 @@ void PlayerObject_updateJump_H(PlayerObject* self, float dt)
     auto m = rbot::getModules();
 
     PlayerObject_updateJump(self, dt);
-/*
-    if(m.mode != Modes::kModePlaying) PlayerObject_updateJump(self, dt);
-    else
-    {
-        // fix ground particles
-        auto frame = rbot::getFrameData()[m.frame];
-        if(frame.onGround) MEMBER_BY_OFFSET(bool, self, PlayerObject__m_groundParticleOff) = false;
-        else self->deactivateParticle();
-    }
-*/
 }
 
 void (*PlayLayer_levelComplete)(PlayLayer*);
@@ -205,6 +233,7 @@ void PlayLayer_levelComplete_H(PlayLayer* self)
     rbot::getModules().completed = true;
     rbot::stopMacro();
     CCDirector::sharedDirector()->getScheduler()->setTimeScale(1);
+    updateUI();
 }
 
 void (*PlayLayer_destroyPlayer)(PlayLayer*);
@@ -302,7 +331,6 @@ bool UILayer_init_H(UILayer* self)
         menu->setVisible(false);
     }
 
-    // im finishing this later im kinda tired :yawning_face:
     auto btnExt = CCMenuItemExt::createWithSpriteExtra(
         CCSprite::createWithSpriteFrameName("GJ_timeIcon_001.png"),
         [self, m](CCObject*)
@@ -310,6 +338,9 @@ bool UILayer_init_H(UILayer* self)
             mod_map[id::speedhack] = !mod::module_by_id<bool>(id::speedhack);
         }
     );
+    btnExt->setPosition(winSize.width - 75, winSize.height - 20);
+    menu->addChild(btnExt);
+
     return true;
 }
 
@@ -413,7 +444,10 @@ bool PlayLayer_init_H(PlayLayer* self, GJGameLevel* lvl)
 {
     PlayLayer_init(self, lvl);
 
-    rbot::getModules().gameStarted = false;
+    auto& m = rbot::getModules();
+    m.gameStarted = false;
+
+    updateUI();
     
     // MEMBER_BY_OFFSET(CCLayer*, self, PlayLayer__m_gameLayer)->addChild(HitboxLayer::create(self), 9999);
 
@@ -469,41 +503,101 @@ void PlayLayer_toggleFlipped_H(PlayLayer* self, bool direction, bool doFlip)
     if(!mod::module_by_id<bool>(id::disable_mirror_portals)) PlayLayer_toggleFlipped(self, direction, doFlip);
 }
 
-bool (*UILayer_ccTouchBegan)(UILayer*, CCTouch*, CCEvent*);
-bool UILayer_ccTouchBegan_H(UILayer* self, CCTouch* touch, CCEvent* event)
+void logInput(bool jump)
 {
-    auto b = UILayer_ccTouchBegan(self, touch, event);
-    if (!b) return false;
-
     auto& m = rbot::getModules();
-    if(m.mode == Modes::kModeRecording)
+    if (m.mode == Modes::kModeRecording && !m.paused)
     {
-        m.usedFrame->click = true;
+        auto& data = rbot::getFrameData();
+        if (!data.empty())
+        {
+            if (jump)
+                data.back().clicks++;
+            else
+                data.back().releases++;
+        }
     }
+}
 
-    if(m.mode != Modes::kModePlaying && mod::module_by_id<bool>(id::click_sounds))
+void PlayerObject_pushButton_H(PlayerObject* self, int btn)
+{
+    // PlayerObject::pushButton reconstructed because DobbyHook
+    auto& m = rbot::getModules();
+    rbot::debug("PlayerObject::pushButton");
+
+    if (MEMBER_BY_OFFSET(bool, self, PlayerObject__m_locked) == true || btn != 1)
+        return;
+
+    MEMBER_BY_OFFSET(bool, self, PlayerObject__m_jumping) = true;
+    MEMBER_BY_OFFSET(bool, self, PlayerObject__m_jumping2) = true;
+
+    if(m.mode != Modes::kModePlaying && mod::module_by_id<bool>(id::click_sounds) && !m.soundPath.empty() && exists(m.releasePath) && GameManager::sharedState()->getPlayLayer())
     {
         auto sound = GameSoundManager::sharedManager();
         sound->playEffect(m.soundPath.c_str(), 1, 0, 1);
     }
-    return true;
+
+    if (self->getTouchedRing())
+    {
+        self->ringJump();
+        logInput(true);
+        return;
+    }
+
+#if GAME_VERSION >= V1P5
+    if (!self->getRollMode() && (self->isFlying() && MEMBER_BY_OFFSET(bool, self, PlayerObject__m_jumping)))
+#elif GAME_VERSION > V1P0
+    if (!self->getRollMode() && self->getFlyMode())
+#else
+    if (self->getFlyMode())
+#endif
+    {
+        if (GameManager::sharedState()->getPlayLayer())
+            logInput(true);
+
+        return;
+    }
+
+    if (MEMBER_BY_OFFSET(bool, self, PlayerObject__m_flipped))
+        self->updateJump(0);
+
+    if (GameManager::sharedState()->getPlayLayer())
+        logInput(true);
+}
+
+void PlayerObject_releaseButton_H(PlayerObject* self, int btn)
+{
+    auto& m = rbot::getModules();
+
+    MEMBER_BY_OFFSET(bool, self, PlayerObject__m_jumping) = false;
+    MEMBER_BY_OFFSET(bool, self, PlayerObject__m_jumping2) = false;
+
+    if (GameManager::sharedState()->getPlayLayer())
+    {
+        if(m.mode != Modes::kModePlaying && mod::module_by_id<bool>(id::click_sounds) && !m.releasePath.empty() && exists(m.releasePath) && GameManager::sharedState()->getPlayLayer())
+        {
+            auto sound = GameSoundManager::sharedManager();
+            sound->playEffect(m.releasePath.c_str(), 1, 0, 1);
+        }
+
+        logInput(false);
+    }
+}
+
+bool (*UILayer_ccTouchBegan)(UILayer*, CCTouch*, CCEvent*);
+bool UILayer_ccTouchBegan_H(UILayer* self, CCTouch* touch, CCEvent* event)
+{
+    auto& m = rbot::getModules();
+    if (m.mode != kModePlaying) return UILayer_ccTouchBegan(self, touch, event);
+
+    return false;
 }
 
 void (*UILayer_ccTouchEnded)(UILayer*, CCTouch*, CCEvent*);
 void UILayer_ccTouchEnded_H(UILayer* self, CCTouch* touch, CCEvent* event)
 {
-    UILayer_ccTouchEnded(self, touch, event);
     auto& m = rbot::getModules();
-    if(m.mode == Modes::kModeRecording)
-    {
-        m.usedFrame->release = true;
-    }
-
-    if(m.mode != Modes::kModePlaying && mod::module_by_id<bool>(id::click_sounds))
-    {
-        auto sound = GameSoundManager::sharedManager();
-        sound->playEffect(m.releasePath.c_str(), 1, 0, 1);
-    }
+    if (m.mode != kModePlaying) UILayer_ccTouchEnded(self, touch, event);
 }
 
 void PlayLayer::toggleLayoutMode(bool enabled)
@@ -515,13 +609,12 @@ void PlayLayer::toggleLayoutMode(bool enabled)
     auto startSection = std::max(0, static_cast<int>((camX - 300.0f) / 100.0f));
     auto endSection = std::min(static_cast<int>(objects->count()) - 1, static_cast<int>((camX + 900) / 100));
 
-    if (!enabled && m.lastLayoutState)
+    if (!enabled)
     {
         startSection = 0;
         endSection = static_cast<int>(objects->count()) - 1;
     }
-
-    if (enabled || m.lastLayoutState)
+    else
     {
         for (int i = startSection ; i <= endSection ; i++)
         {
@@ -541,7 +634,7 @@ void PlayLayer::toggleLayoutMode(bool enabled)
         }
     }
 
-    if(enabled && !m.lastLayoutState)
+    if(enabled)
     {
         this->tintBackground(ccc3(0,102,255), 0);
         this->tintGround(ccc3(0,102,255), 0);
@@ -595,8 +688,11 @@ void PlayerObject_playerDestroyed_H(PlayerObject* self) {
 void (*PlayLayer_resume)(PlayLayer*);
 void PlayLayer_resume_H(PlayLayer* self)
 {
+    auto& m = rbot::getModules();
     PlayLayer_resume(self);
+
     self->toggleLayoutMode(LAYOUT_CHECK);
+    updateUI();
 }
 
 void bot_hook()
@@ -611,6 +707,8 @@ void bot_hook()
     HOOK("_ZN9PlayLayer14tintBackgroundEN7cocos2d10_ccColor3BEf", PlayLayer_tintBackground_H, PlayLayer_tintBackground); // 1.0
     HOOK("_ZN7UILayer12ccTouchEndedEPN7cocos2d7CCTouchEPNS0_7CCEventE", UILayer_ccTouchEnded_H, UILayer_ccTouchEnded);
     HOOK("_ZN7UILayer12ccTouchBeganEPN7cocos2d7CCTouchEPNS0_7CCEventE", UILayer_ccTouchBegan_H, UILayer_ccTouchBegan);
+    HOOK_NULLPTR("_ZN12PlayerObject13releaseButtonE12PlayerButton", PlayerObject_releaseButton_H);
+    HOOK_NULLPTR("_ZN12PlayerObject10pushButtonE12PlayerButton", PlayerObject_pushButton_H);
 #if GAME_VERSION > V1P3
     HOOK("_ZN9PlayLayer5visitEv", PlayLayer_visit_H, PlayLayer_visit);
 #endif

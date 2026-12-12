@@ -41,4 +41,10 @@ public:
     void flipMod();
     virtual CCLayer* getGameLayer() const;
     virtual EndPortalObject* getPortalObject();
+
+    bool getRollMode() const;
+    bool getFlyMode() const;
+    bool isFlying();
+    GameObject* getTouchedRing() const;
+    void ringJump();
 };

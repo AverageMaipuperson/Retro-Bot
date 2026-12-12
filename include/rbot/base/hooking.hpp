@@ -5,6 +5,8 @@
 #include <mutex>
 #include <cstdint>
 #include "../Dobby/include/dobby.h"
+#include <sys/mman.h>
+#include <unistd.h>
 
 #define LOG_TAG "rbot_hook"
 
@@ -45,28 +47,33 @@ namespace hooking {
     }
 
     inline void hook(const char* symbol, void* func, void** origFunc) {
-     void* h = getHandle();
-    if (!h) return;
-    void* addr = dlsym(h, symbol);
-    if (!addr) {
-        __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, "dlsym('%s') failed", symbol);
-        return;
-    }
+        void* h = getHandle();
+        if (!h) return;
+        void* addr = dlsym(h, symbol);
+        if (!addr) {
+            __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, "dlsym('%s') failed", symbol);
+            return;
+        }
 
-	uintptr_t thumb_addr = reinterpret_cast<uintptr_t>(addr);
-    if ((thumb_addr & 1) == 0) {
-        thumb_addr |= 1; 
+        uintptr_t thumb_addr = reinterpret_cast<uintptr_t>(addr);
+        if ((thumb_addr & 1) == 0) {
+            thumb_addr |= 1; 
+        }
+        __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "hook: %s -> %u", symbol, thumb_addr);
+        DobbyHook((void*)thumb_addr, func, origFunc);
     }
-    __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "hook: %s -> %u", symbol, thumb_addr);
-    DobbyHook((void*)thumb_addr, func, origFunc);
-}
-
 };
 
 #define HOOK(symbol, newfunc, trampoline) do { \
  \
     void* __newf = reinterpret_cast<void*>(reinterpret_cast<void(*)()>(newfunc)); \
     hooking::hook(symbol, __newf, reinterpret_cast<void**>(&(trampoline))); \
+} while (0)
+
+#define HOOK_NULLPTR(symbol, newfunc) do { \
+ \
+    void* __newf = reinterpret_cast<void*>(reinterpret_cast<void(*)()>(newfunc)); \
+    hooking::hook(symbol, __newf, nullptr); \
 } while (0)
 
 

@@ -5,12 +5,8 @@
 
 struct Frame {
     double frame;
-    float flipY;
-    CCPoint position;
-    float rotation;
-    bool click;
-    bool release;
-    bool onGround;
+    int clicks;
+    int releases;
     bool operator==(const Frame& other) const {
         return this->frame == other.frame;
     }

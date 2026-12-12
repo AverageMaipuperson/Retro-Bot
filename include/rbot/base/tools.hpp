@@ -7,6 +7,7 @@
 #include "sys/stat.h"
 #include "offsets.hpp"
 #include "platform/android/jni/JniHelper.h"
+#include <stdexcept>
 using namespace cocos2d;
 
 inline CCSprite* getToggleSprite(CCSprite* on, CCSprite* off, bool state) { return (state) ? on : off; }
@@ -155,4 +156,16 @@ inline std::vector<uint8_t> uintptrToBytes(uintptr_t value) {
     }
 
     return bytes;
+}
+
+inline std::vector<std::string> explode(std::string str, char del)
+{
+    std::vector<std::string> tokens;
+    std::stringstream ss(str);
+    std::string item;
+
+    while (std::getline(ss, item, del))
+        tokens.push_back(item);
+
+    return tokens;
 }

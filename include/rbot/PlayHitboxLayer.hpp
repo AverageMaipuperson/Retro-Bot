@@ -21,7 +21,7 @@ inline void drawRect(CCRect rect)
 }
 inline void drawHitboxes(PlayLayer* self)
 {
-    if (!self) return;
+    if (!mod::module_by_id<bool>(id::show_hitboxes)) return;
     auto winSize = CCDirector::sharedDirector()->getWinSize();
 
     auto masterArray = MEMBER_BY_OFFSET(CCArray*, self, PlayLayer__m_objects);
@@ -132,12 +132,8 @@ inline void drawHitboxes(PlayLayer* self)
         if(mod::module_by_id<bool>(id::hitbox_trail) && !rbot::getModules().rbotOpened)
         {
             auto& hitboxes = rbot::getModules().playerHitboxes;
-            hitboxes.push_back(hitbox);
 
-            // stop deleting my hitboxes!!!
-            if (hitboxes.size() > 100 && !rbot::getModules().paused && !rbot::getModules().dead) hitboxes.erase(hitboxes.begin(), hitboxes.end() - 100);
-
-            for(const auto& pHitbox : hitboxes)
+            for(auto& pHitbox : hitboxes)
             {
                 auto hazardRect = pHitbox.hazardRect;
                 hazardRect.origin = ccp(hazardRect.origin.x, hazardRect.origin.y);

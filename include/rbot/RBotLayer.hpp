@@ -15,9 +15,11 @@ public:
     CCLayer* m_settingsPage;
     CCLayer* m_settingsPage1;
     CCLayer* m_settingsPage2;
+    CCLayer* m_saveFilePage;
     CCMenuItemToggler* m_macroToggler;
     CCMenuItemToggler* m_settingsToggler;
     CCMenuItemToggler* m_aboutToggler;
+    CCMenuItemToggler* m_saveFileToggler;
     CCLabelBMFont* m_label;
     CCMenu* m_soundsMenu;
     CCMenuItemSpriteExtra* m_nextBtn;
@@ -30,12 +32,14 @@ protected:
     void initAbout();
     void initMacro();
     void initSettings();
+    void initSavefile();
     void initSideButtons();
     void toggle(CCObject*);
 
     void clearMacro(CCObject*);
     void saveFile();
     void loadFile();
+    void import();
 
     void turnOffSideButtons();
 
