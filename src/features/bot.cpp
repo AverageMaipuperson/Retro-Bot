@@ -21,6 +21,38 @@ void createPlaybackLabel()
     m.playbackLabel->retain();
 }
 
+void updateObjects(PlayLayer* self)
+{
+    auto objects = MEMBER_BY_OFFSET(CCArray*, self, PlayLayer__m_objects);
+
+    for (auto i = 0; i < objects->count(); i++)
+    {
+        auto obj = static_cast<GameObject*>(objects->objectAtIndex(i));
+
+        switch (obj->getType())
+        {
+            case 3:
+            case 4:
+            case 5:
+            case 6:
+            case 9:
+            case 10:
+            case 11:
+            case 12:
+            case 13:
+            case 14:
+            case 15:
+            case 16:
+            case 17:
+            case 18:
+            case 19:
+            case 20:
+            case 21:
+                rbot::getModules().objects.push_back(obj);
+        }
+    }
+}
+
 void updateUI()
 {
     auto& m = rbot::getModules();
@@ -57,7 +89,8 @@ void PlayLayer_update_H(PlayLayer* self, float dt)
     if (modules.stepperOn)
         dt = step;
 
-    if (modules.stepperOn && dt != step) {
+    if (modules.stepperOn && dt != step)
+    {
         PlayLayer_update(self, 0);
         return;
     }
@@ -193,7 +226,7 @@ void PlayLayer_resetLevel_H(PlayLayer* self)
                     return f.frame >= frame; // TODO: fix some faulty frames still surviving the filter
                 }
             ), 
-        frames.end()
+            frames.end()
         );
         
         auto release = false;
@@ -371,17 +404,16 @@ void UILayer::disableStepper(CCObject*)
     }
 }
 
-void (*PlayLayer_storeCheckpoint)(PlayLayer* self, void* checkpoint);
-void PlayLayer_storeCheckpoint_H(PlayLayer* self, void* checkpoint)
+void (*PlayLayer_storeCheckpoint)(PlayLayer* self, CheckpointObject* checkpoint);
+void PlayLayer_storeCheckpoint_H(PlayLayer* self, CheckpointObject* checkpoint)
 {
     PlayLayer_storeCheckpoint(self, checkpoint);
     rbot::getCheckpointData().push_back({
         static_cast<double>(rbot::getModules().time), 
         MEMBER_BY_OFFSET(double, getPlayer(self), PlayerObject__m_yVelocity), 
         MEMBER_BY_OFFSET(double, getPlayer(self), PlayerObject__m_gravity),
-        getPlayer(self)->getRotation(),
-        MEMBER_BY_OFFSET(CCPoint, self, PlayLayer__m_realPosition),
-        MEMBER_BY_OFFSET(float, getPlayer(self), PlayerObject__m_unk)
+        MEMBER_BY_OFFSET(float, getPlayer(self), PlayerObject__m_unk),
+        checkpoint->getObject()->getObjectRect().origin.x + checkpoint->getObject()->getObjectRect().size.width
     });
 }
 
@@ -413,8 +445,6 @@ void PlayLayer_loadLastCheckpoint_H(PlayLayer* self)
 
         MEMBER_BY_OFFSET(double, getPlayer(self), PlayerObject__m_yVelocity) = checkpoints.back().yVelocity;
         MEMBER_BY_OFFSET(double, getPlayer(self), PlayerObject__m_gravity) = checkpoints.back().gravity;
-        getPlayer(self)->setRotation(checkpoints.back().rotation);
-        MEMBER_BY_OFFSET(CCPoint, self, PlayLayer__m_realPosition) = checkpoints.back().position;
         MEMBER_BY_OFFSET(float, getPlayer(self), PlayerObject__m_unk) = checkpoints.back().unk;
     }
 }
@@ -695,8 +725,31 @@ void PlayLayer_resume_H(PlayLayer* self)
     updateUI();
 }
 
+void (*GameObject_resetObject)(GameObject*);
+void GameObject_resetObject_H(GameObject* self)
+{
+    auto playLayer = GameManager::sharedState()->getPlayLayer();
+    if (!playLayer) 
+        return GameObject_resetObject(self);
+
+    if (isPractice(playLayer))
+    {
+        auto& c = rbot::getCheckpointData();
+        auto pos = self->getObjectRect().origin.x;
+
+        if (c.empty() || pos >= c.back().rightCorner)
+            GameObject_resetObject(self);
+
+        return;
+    }
+
+    GameObject_resetObject(self);
+}
+
 void bot_hook()
 {
+    HOOK("_ZN10RingObject11resetObjectEv", GameObject_resetObject_H, GameObject_resetObject);
+    HOOK("_ZN10GameObject11resetObjectEv", GameObject_resetObject_H, GameObject_resetObject);
     HOOK("_ZN9PlayLayer6resumeEv", PlayLayer_resume_H, PlayLayer_resume);
     HOOK("_ZN12PlayerObject15playerDestroyedEv", PlayerObject_playerDestroyed_H, PlayerObject_playerDestroyed);
     HOOK("_ZN9PlayLayer16tintColorObjectsEN7cocos2d10_ccColor3BEf", PlayLayer_tintColorObjects_H, PlayLayer_tintColorObjects); // 1.7

@@ -73,6 +73,6 @@ public:
 
     static std::string getVersion()
     {
-        return "0.95 beta";
+        return "0.951 beta";
     }
 };

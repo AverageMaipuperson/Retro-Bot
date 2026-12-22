@@ -5,7 +5,9 @@ using namespace cocos2d;
 
 class CheckpointObject : public CCNode
 {
+public:
     static CheckpointObject* create();
+    GameObject* getObject();
 };
 
 class PlayerCheckpoint : public CCNode

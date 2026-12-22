@@ -19,9 +19,8 @@ struct CheckpointData {
     }
     double yVelocity;
     double gravity;
-    double rotation;
-    CCPoint position;
     float unk;
+    float rightCorner;
 };
 
 struct PlayerHitbox {
@@ -53,6 +52,7 @@ struct Modules {
     bool rbotOpened;
     CCMenuItemExt* speedhackBtn;
     bool lastLayoutState;
+    std::vector<GameObject*> objects;
 };
 
 struct File
